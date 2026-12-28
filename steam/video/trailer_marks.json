@@ -1,0 +1,38 @@
+[
+ {
+  "name": "intro",
+  "t": 0
+ },
+ {
+  "name": "gameplay",
+  "t": 6.2
+ },
+ {
+  "name": "finisher",
+  "t": 14.27
+ },
+ {
+  "name": "boss",
+  "t": 17.92
+ },
+ {
+  "name": "tornado",
+  "t": 24.15
+ },
+ {
+  "name": "grandma",
+  "t": 29.78
+ },
+ {
+  "name": "versus",
+  "t": 33.98
+ },
+ {
+  "name": "endcard",
+  "t": 38.61
+ },
+ {
+  "name": "end",
+  "t": 44.02
+ }
+]

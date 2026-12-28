@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist-demo/
+steam/sdk/
+steam/output/
+steam/video/trailer_raw.webm
+release/
+__pycache__/

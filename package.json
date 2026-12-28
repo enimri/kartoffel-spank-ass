@@ -1,0 +1,53 @@
+{
+  "name": "kartoffel-spank-ass",
+  "productName": "Kartoffel Spank Ass",
+  "version": "1.0.0",
+  "description": "Slap the naughty potato's starchy butt.",
+  "author": "Kartoffel Spank Ass",
+  "private": true,
+  "main": "desktop/main.js",
+  "scripts": {
+    "start": "electron .",
+    "shots": "electron . --shots",
+    "build": "electron-builder --win dir",
+    "trailer": "electron . --trailer",
+    "build:demo": "electron-builder --win dir -c.extraMetadata.demo=true -c.productName=\"Kartoffel Spank Ass Demo\" -c.directories.output=dist-demo",
+    "i18n": "python tools/i18n/build.py"
+  },
+  "build": {
+    "appId": "com.kartoffel.spankass",
+    "productName": "Kartoffel Spank Ass",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "index.html",
+      "css/**",
+      "js/**",
+      "icon.svg",
+      "desktop/main.js",
+      "desktop/preload.js",
+      "package.json"
+    ],
+    "win": {
+      "target": "dir",
+      "icon": "build/icon.png"
+    },
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/steamworks.js/**"
+    ]
+  },
+  "devDependencies": {
+    "electron": "37.10.3",
+    "electron-builder": "26.18.0"
+  },
+  "dependencies": {
+    "steamworks.js": "0.4.0"
+  },
+  "steam": {
+    "appId": 0,
+    "demoAppId": 0
+  }
+}

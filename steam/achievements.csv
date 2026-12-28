@@ -1,0 +1,35 @@
+api_name,display_name_en,description_en,display_name_de,description_de,icon_unlocked,icon_locked
+ACH_FIRST,"First Slap","Slap a butt for the first time.","Erster Klatsch","Klatsch zum ersten Mal einen Po.",ACH_FIRST.png,ACH_FIRST_locked.png
+ACH_FEVER,"Fever Dream","Trigger Fever mode.","Fieberwahn","Löse den Fever-Modus aus.",ACH_FEVER.png,ACH_FEVER_locked.png
+ACH_COMBO50,"Tuber God","Reach a 50-hit combo.","Knollengott","Erreiche eine 50er Combo.",ACH_COMBO50.png,ACH_COMBO50_locked.png
+ACH_OMAFRIEND,"Grandma's Friend","Finish a timed round with Grandma in it without hitting her.","Oma-Freund","Beende eine Runde mit Oma, ohne sie zu hauen.",ACH_OMAFRIEND.png,ACH_OMAFRIEND_locked.png
+ACH_NINJA,"Ninja Hunter","Turn 10 ninjas into fries in total.","Ninja-Jäger","Mach insgesamt 10 Ninjas zu Pommes.",ACH_NINJA.png,ACH_NINJA_locked.png
+ACH_KING,"Kingslayer","Defeat King Spud.","Königsmörder","Besiege König Knolle.",ACH_KING.png,ACH_KING_locked.png
+ACH_RUSH,"Boss Breaker","Win the Boss Rush.","Boss-Bezwinger","Gewinne den Boss-Rush.",ACH_RUSH.png,ACH_RUSH_locked.png
+ACH_FRIES,"Chip Shop","Turn 100 potatoes into fries in total.","Pommesbude","Mach insgesamt 100 Kartoffeln zu Pommes.",ACH_FRIES.png,ACH_FRIES_locked.png
+ACH_SCORE2000,"Spud Emperor","Score 2000 in Classic.","Knollen-Kaiser","Hol 2000 Punkte im Klassisch-Modus.",ACH_SCORE2000.png,ACH_SCORE2000_locked.png
+ACH_ENDLESS120,"Tough as Dumpling","Survive 120 seconds in Endless.","Zäh wie Kloß","Überlebe 120 Sekunden im Endlos-Modus.",ACH_ENDLESS120.png,ACH_ENDLESS120_locked.png
+ACH_BEETLE,"Beetle Buster","Remove 10 potato beetles in total.","Käferjäger","Entferne insgesamt 10 Kartoffelkäfer.",ACH_BEETLE.png,ACH_BEETLE_locked.png
+ACH_CHAIN,"Chain Reaction","Make a chain of 3.","Kettenreaktion","Schaffe eine 3er Kette.",ACH_CHAIN.png,ACH_CHAIN_locked.png
+ACH_RHYTHM,"Got Rhythm","10 on-beat hits in one round.","Taktgefühl","10 Treffer im Takt in einer Runde.",ACH_RHYTHM.png,ACH_RHYTHM_locked.png
+ACH_STORY,"Recipe Rescued","Finish the story.","Rezept gerettet","Beende die Story.",ACH_STORY.png,ACH_STORY_locked.png
+ACH_DAILY,"Daily Grind","Play a Daily Challenge.","Tagesform","Spiele eine Tages-Challenge.",ACH_DAILY.png,ACH_DAILY_locked.png
+ACH_GHOST,"Spook Slayer","Turn a ghost into fries.","Spuk vorbei","Mach einen Geist zu Pommes.",ACH_GHOST.png,ACH_GHOST_locked.png
+ACH_BALLOON,"Air Mail","Pop 10 balloons in total.","Luftpost","Bring insgesamt 10 Ballons zum Platzen.",ACH_BALLOON.png,ACH_BALLOON_locked.png
+ACH_WANTED,"Bounty Hunter","Fry a wanted potato.","Kopfgeldjäger","Mach eine gesuchte Kartoffel zu Pommes.",ACH_WANTED.png,ACH_WANTED_locked.png
+ACH_PRESTIGE,"Golden Hand","Do a prestige reset.","Goldene Hand","Mach einen Prestige-Reset.",ACH_PRESTIGE.png,ACH_PRESTIGE_locked.png
+ACH_ALBUM,"Collector","Meet every potato type.","Sammler","Triff jede Kartoffelart.",ACH_ALBUM.png,ACH_ALBUM_locked.png
+ACH_ZEN,"Inner Peace","Play Zen mode for 3 minutes.","Innere Ruhe","Spiele 3 Minuten im Zen-Modus.",ACH_ZEN.png,ACH_ZEN_locked.png
+ACH_FINISHER,"Grand Finale","Fire a combo finisher.","Großes Finale","Zünde einen Combo-Finisher.",ACH_FINISHER.png,ACH_FINISHER_locked.png
+ACH_KONTER,"Counter King","Counter a throw.","Konterkönig","Kontere einen Wurf.",ACH_KONTER.png,ACH_KONTER_locked.png
+ACH_TORNADO,"Storm Chaser","Slap a tornado.","Sturmjäger","Klatsch einen Tornado.",ACH_TORNADO.png,ACH_TORNADO_locked.png
+ACH_CHICKEN,"Chicken Chaser","Shoo 10 chickens in total.","Hühnerschreck","Verscheuche insgesamt 10 Hühner.",ACH_CHICKEN.png,ACH_CHICKEN_locked.png
+ACH_RACER,"Faster Than Wind","Catch a racing potato.","Schneller als der Wind","Erwische eine Rennkartoffel.",ACH_RACER.png,ACH_RACER_locked.png
+ACH_STACK,"Tower Toppler","Topple a whole stack.","Turmabriss","Wirf einen ganzen Stapel um.",ACH_STACK.png,ACH_STACK_locked.png
+ACH_CHEF,"Star Chef","Complete 5 orders in one cooking show.","Sternekoch","Schaffe 5 Bestellungen in einer Kochshow.",ACH_CHEF.png,ACH_CHEF_locked.png
+ACH_VERSUS,"Duelist","Play a versus duel.","Duellant","Spiele ein Versus-Duell.",ACH_VERSUS.png,ACH_VERSUS_locked.png
+ACH_EDITOR,"Level Builder","Play a custom level.","Baumeister","Spiele ein eigenes Level.",ACH_EDITOR.png,ACH_EDITOR_locked.png
+ACH_TUTORIAL,"Slap Student","Finish the tutorial.","Klatsch-Schüler","Schließe das Tutorial ab.",ACH_TUTORIAL.png,ACH_TUTORIAL_locked.png
+ACH_SPIDER,"Exterminator","Slap away 5 spiders in the cellar.","Kammerjäger","Klatsch 5 Spinnen im Keller weg.",ACH_SPIDER.png,ACH_SPIDER_locked.png
+ACH_EVENT,"Holiday Slapper","Play during a seasonal event.","Festtagsklatscher","Spiele während eines Saison-Events.",ACH_EVENT.png,ACH_EVENT_locked.png
+ACH_RUSH2,"Noble Breaker","Win Boss Rush II.","Adelsbezwinger","Gewinne Boss-Rush II.",ACH_RUSH2.png,ACH_RUSH2_locked.png
