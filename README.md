@@ -4,7 +4,9 @@ A cartoon arcade game: the potatoes stole Grandma's recipe book, so chase them a
 
 ![Screenshot](steam/images/screenshot_02_combo.png)
 
-**Play:** download the Windows zip from [Releases](../../releases), unpack it and start the `.exe`. Windows may warn about an unknown publisher because the files are not code-signed.
+**Play in the browser:** https://enimri.github.io/kartoffel-spank-ass/
+
+**Windows version:** download the Windows zip from [Releases](../../releases), unpack it and start the `.exe`. Windows may warn about an unknown publisher because the files are not code-signed.
 
 **Run from source** (needs Node.js and Python):
 
