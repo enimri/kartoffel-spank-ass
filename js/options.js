@@ -15,7 +15,7 @@ ACTIONS.gfx = d => { save.gfx[d.k] = +d.v; persist(); resize(); render(); };
 if (!ACTIONS.fullscreen) ACTIONS.fullscreen = () => { if (window.desktop) window.desktop.toggleFullscreen(); };
 
 // ---------- menu navigation without a mouse ----------
-const focusables = () => [...ov.querySelectorAll('button:not([disabled]), input, select')].filter(el => el.offsetParent !== null);
+const focusables = () => [...ov.querySelectorAll('button:not([disabled]), input, select, textarea')].filter(el => el.offsetParent !== null);
 function focusFirst() { const f = focusables()[0]; if (f) f.focus(); }
 function moveFocus(dx, dy) {
   document.body.classList.add('kbnav');
@@ -55,7 +55,7 @@ function menuPadNav(pad, dt, edge) {
   if (!stick && !dir) navRepeat = Math.min(navRepeat, 0);
 }
 addEventListener('keydown', e => {
-  if (!screen || (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName))) return;
+  if (!screen || (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName))) return;
   const map = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
   if (map[e.key]) { e.preventDefault(); moveFocus(...map[e.key]); }
   if (e.key === 'Backspace') { e.preventDefault(); menuBack(); }

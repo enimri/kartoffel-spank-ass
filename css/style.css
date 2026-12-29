@@ -122,3 +122,11 @@ body.touch #pauseBtn { min-width: 52px; min-height: 52px; }
   .mm-card { font-size: 17px; padding: 6px 12px 9px; } .mm-card small { font-size: 12px; } .mm .mm-more { font-size: 16px; padding: 6px 14px; }
   .mm .mm-icon { width: 70px; font-size: 11px; padding: 0; } .mm-icon span { width: 36px; height: 36px; font-size: 18px; margin-bottom: 2px; } .mm-top { font-size: 12px; } .mm-top b { font-size: 18px; }
 }
+
+/* ---------- feedback ---------- */
+.mm-links { display: flex; flex-wrap: wrap; gap: 10px; }
+.fb { width: min(560px, 100%); display: flex; flex-direction: column; gap: 8px; text-align: left; font-size: 18px; }
+.fb label, .fb b { font-weight: bold; } .fb b { margin-top: 6px; } .fb .row { justify-content: flex-start; } .fb small { opacity: .85; font-size: 13px; overflow-wrap: anywhere; margin-top: 6px; }
+textarea { width: 100%; font: 17px/1.4 inherit; font-family: inherit; font-size: 17px; padding: 10px 12px; border: 3px solid #3b2a14; border-radius: 12px; resize: vertical; user-select: text; -webkit-user-select: text; }
+#fbOut { max-width: 560px; font-size: 14px; }
+.fb .tabs button { background: #fff3d6; } .fb .tabs button.active { background: #5f9e3d; color: #fff; } .fb .tabs button.active::before { content: "✓ "; }

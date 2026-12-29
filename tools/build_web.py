@@ -1,9 +1,11 @@
 # Builds artifact.html (the page behind the Claude link) from index.html, without the desktop-only scripts.
 #   python tools/build_web.py
-import re
+import json, re
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 h = (ROOT / 'index.html').read_text(encoding='utf-8')
+version = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))['version']
+assert f"GAME_VERSION = '{version}'" in (ROOT / 'js/feedback.js').read_text(encoding='utf-8'), f'set GAME_VERSION in js/feedback.js to {version}'
 for name in ('desktop', 'steam', 'marketing'):
     tag = f'<script src="js/{name}.js"></script>\n'
     assert h.count(tag) == 1, name

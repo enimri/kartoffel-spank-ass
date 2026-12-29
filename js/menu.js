@@ -17,7 +17,7 @@ SCREENS.menu = () => {
         <button class="mm-card" data-act="open" data-s="story">📖 STORY<small>Level ${lvl}/10</small><u style="--p:${(Math.min(save.story, 11) - 1) * 10}%"></u></button>
         <button class="mm-card" data-act="mode" data-mode="daily"${lock('daily')}>📅 ${TT('Täglich', 'Daily')}<small>${dailyMods().map(m => TT(m.de, m.en)).join(' + ')}</small></button>
       </div>
-      <button class="mm-more" data-act="open" data-s="modes">${TT('Mehr Modi', 'More modes')} ›</button>
+      <div class="mm-links"><button class="mm-more" data-act="open" data-s="modes">${TT('Mehr Modi', 'More modes')} ›</button><button class="mm-more" data-act="open" data-s="feedback">💬 Feedback</button></div>
       ${inDemo() ? `<button class="mm-more" data-act="wishlist">⭐ ${TT('Vollversion auf die Wunschliste', 'Wishlist the full game')}</button>` : ''}
     </div>
     <div class="mm-bar">
@@ -65,6 +65,7 @@ render = () => { document.body.dataset.screen = screen || ''; _renderM(); };
 const _showMenuM = showMenu;
 showMenu = () => {
   _showMenuM();
+  announce = null; popups = []; // nothing from the last round floats behind the menu
   const wide = innerWidth > 760;
   potatoes = (wide ? ['normal', 'golden', 'ninja', 'sweet', 'knight', 'normal'] : ['normal', 'golden', 'sweet']).map((k, i) => {
     const p = makePotato(k, W * (wide ? .52 + (i % 3) * .19 : .2 + i * .3), H * (wide ? .32 + (i % 2) * .4 : .34));
