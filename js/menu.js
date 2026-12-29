@@ -10,7 +10,7 @@ SCREENS.menu = () => {
     <div class="mm-top"><span>${ev ? `${ev.icon} ${TT(ev.de, ev.en)}` : inDemo() ? `🎟️ DEMO · ${TT('Klassisch und Story-Level 1–3 spielbar', 'Classic and story levels 1–3 playable')}` : ''}</span>
       <b>🪙 ${save.coins}${save.prestige ? ` · ⭐ ${save.prestige}` : ''}</b></div>
     <div class="mm-main">
-      <h1>KARTOFFEL<br>SPANK ASS</h1>
+      <h1>KARTOFFEL <br>SPANK ASS</h1>
       <button class="mm-play" data-act="mode" data-mode="classic">▶ ${TT('SPIELEN', 'PLAY')}
         <small>${TT('Klassisch', 'Classic')} · ${TT('40 Sekunden, maximale Punkte', '40 seconds, max points')}${best ? ` · 🏆 ${best.score}` : ''}</small></button>
       <div class="mm-two">
@@ -65,16 +65,16 @@ render = () => { document.body.dataset.screen = screen || ''; _renderM(); };
 const _showMenuM = showMenu;
 showMenu = () => {
   _showMenuM();
-  const wide = W > 760;
+  const wide = innerWidth > 760;
   potatoes = (wide ? ['normal', 'golden', 'ninja', 'sweet', 'knight', 'normal'] : ['normal', 'golden', 'sweet']).map((k, i) => {
     const p = makePotato(k, W * (wide ? .52 + (i % 3) * .19 : .2 + i * .3), H * (wide ? .32 + (i % 2) * .4 : .34));
-    if (!wide) p.size = Math.min(p.size, 58);
+    if (!wide) p.size = Math.min(p.size, 70);
     return Object.assign(p, { life: Infinity, noLabel: true, armored: false });
   });
 };
 UPDATE_HOOKS.push(() => { // keep the crowd where the menu leaves room for it
   if (state !== 'menu') return;
-  for (const p of potatoes) if (p.target) { if (W > 760) p.target.x = Math.max(p.target.x, W * .46); else p.target.y = clamp(p.target.y, H * .31, H * .35); }
+  for (const p of potatoes) if (p.target) { if (innerWidth > 760) p.target.x = Math.max(p.target.x, W * .46); else p.target.y = clamp(p.target.y, H * .31, H * .35); }
 });
 const _slapM = slap;
 slap = () => {
@@ -83,6 +83,6 @@ slap = () => {
   const p = [...potatoes].reverse().find(q => zoneAt(q, mouse.x, mouse.y, 1.2));
   if (!p) return whoosh();
   p.wobbleV += 28; p.squash = 1; p.flee = 1.4; p.redness = Math.min(1, p.redness + .25); p.vx += p.facing * 380; p.target = null;
-  slapSound(2); yelp(350 + Math.random() * 300); hitFx(mouse.x, mouse.y);
+  slapSound(2); yelp(350 + Math.random() * 300); hitFx(mouse.x, mouse.y); startRag(p);
   popups.push({ x: mouse.x, y: mouse.y - 30, text: pick(OUCH[save.lang]), t: 1, big: true });
 };

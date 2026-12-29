@@ -1,9 +1,9 @@
 // Offline support: serve the game from cache, refresh the cache in the background.
-const CACHE = 'kartoffel-v5';
+const CACHE = 'kartoffel-v6';
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icon.svg',
   ...['util', 'data', 'audio', 'announce', 'state', 'flow', 'intro', 'screens', 'combat', 'update', 'draw',
-      'twists', 'kinds', 'modes', 'juice', 'online', 'desktop', 'options', 'content', 'steam', 'i18n-data', 'i18n', 'gfx3d', 'menu', 'marketing', 'main'].map(n => `js/${n}.js`),
+      'twists', 'kinds', 'modes', 'juice', 'online', 'desktop', 'options', 'content', 'steam', 'i18n-data', 'i18n', 'gfx3d', 'ragdoll', 'menu', 'touch', 'challenge', 'marketing', 'main'].map(n => `js/${n}.js`),
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

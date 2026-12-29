@@ -428,7 +428,7 @@ const G3 = {
     try {
       this.cv = new OffscreenCanvas(4, 4);
       const gl = this.gl = this.cv.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
-      if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('WebGL2 float rendering not available');
+      if (!gl || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) throw new Error('WebGL2 float rendering not available');
       gl.getExtension('OES_texture_float_linear');
       this.cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.ok = false; });
       const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s)); return s; };
@@ -509,9 +509,9 @@ const G3 = {
     a.x = it.x; a.y = it.y; if (jump) { a.prev = null; a.feet = null; }
     a.yaw = Q.slerp(a.yaw, target, 1 - Math.exp(-dt * 16));
     a.turn = Q.rot(a.yaw, [1, 0, 0])[0]; if (Math.abs(a.turn) < .08) a.turn = a.turn < 0 ? -.08 : .08;
-    const still = p.frozen > 0, hopY = p.kind === 'balloon' || still ? 0 : Math.abs(Math.sin(it.hop)) * 8;
+    const still = p.frozen > 0 || p.rag, hopY = p.rag ? p.rag.h * C3 : p.kind === 'balloon' || still ? 0 : Math.abs(Math.sin(it.hop)) * 8;
     let q = Q.mul(a.yaw, Q.axis(1, 0, 0, still ? 0 : Math.sin(it.hop) * .13));              // waddle
-    if (p.flying) q = Q.mul(Q.axis(0, S3, C3, -p.spin), q);                                 // tumble around the view axis
+    if (p.flying || p.rag) q = Q.mul(Q.axis(0, S3, C3, -p.spin), q);                                 // tumble around the view axis
     // screen position -> ground depth + height
     let z = (it.base + .72 * s - G3_HZ) / S3;
     if (p.kind === 'balloon') z += 130; if (p.tornado) z += 40;
@@ -533,7 +533,12 @@ const G3 = {
     hips.forEach((hip, i) => {
       const f = a.feet[i], other = a.feet[1 - i], lead = clamp((p.vx || 0) * .07, -.35 * s, .35 * s), leadZ = clamp((p.vy || 0) * .09, -.3 * s, .3 * s);
       const rest = [hip[0] + lead, 0, hip[2] + leadZ];
-      if (air) { f.pos = V3.add(hip, Q.rot(q, [Math.sin(clock * 5 + i * 3) * .15 * s, -.5 * s, 0])); f.t = 1; }
+      if (p.rag) { // limp legs: each foot is a weight on a string
+        const v = f.vel || (f.vel = [0, 0, 0]), old = f.pos; v[1] -= 1500 * dt;
+        let n = V3.add(old, V3.mul(v, dt)); n[1] = Math.max(n[1], 0);
+        const d = V3.sub(n, hip), dl = V3.len(d); if (dl > l * 1.9) n = V3.add(hip, V3.mul(d, l * 1.9 / dl));
+        if (dt > 0) f.vel = V3.mul(V3.sub(n, old), clamp(.96 / dt, 0, 200)); f.pos = n; f.t = 1;
+      } else if (air) { f.pos = V3.add(hip, Q.rot(q, [Math.sin(clock * 5 + i * 3) * .15 * s, -.5 * s, 0])); f.t = 1; }
       else {
         if (Math.abs(f.pos[1]) > 1 && f.t >= 1) f.pos = [...rest];
         const off = Math.hypot(f.pos[0] - rest[0], f.pos[2] - rest[2]);
@@ -719,12 +724,12 @@ const G3 = {
   },
   // Redraw the 3D pixels of one potato over whatever 2D was drawn before it (correct front-to-back order).
   stamp(p) {
-    const s = p.size * 1.03, base = ctx.getTransform(), hopY = p.kind === 'balloon' || p.frozen > 0 ? 0 : -Math.abs(Math.sin(p.hop)) * 8, t = this.turnOf(p), wx = Math.hypot(.75 * t, .6 * Math.sqrt(1 - t * t));
-    ctx.save(); ctx.translate(p.x, p.y); if (p.flying) ctx.rotate(p.spin); ctx.translate(0, hopY);
+    const s = p.size * 1.03, base = ctx.getTransform(), hopY = p.rag ? -p.rag.h * C3 : p.kind === 'balloon' || p.frozen > 0 ? 0 : -Math.abs(Math.sin(p.hop)) * 8, t = this.turnOf(p), wx = Math.hypot(.75 * t, .6 * Math.sqrt(1 - t * t));
+    ctx.save(); ctx.translate(p.x, p.y); if (p.flying) ctx.rotate(p.spin); ctx.translate(0, hopY); if (p.rag) ctx.rotate(p.spin);
     ctx.beginPath(); ctx.ellipse(.1 * s * t, -.05 * s, wx * s, .6 * s, 0, 0, Math.PI * 2);
     for (const o of [-1, 1]) { ctx.moveTo((-.55 * t + .3) * s, (.25 + o * .17) * s); ctx.arc(-.55 * s * t, (.25 + o * .17) * s, .3 * s, 0, Math.PI * 2); }
     ctx.setTransform(base); ctx.clip();
-    const r = p.size * 1.1, x = clamp(p.x - r, 0, W), y = clamp(p.y - r - 8, 0, H), x2 = clamp(p.x + r, 0, W), y2 = clamp(p.y + r, 0, H), kx = this.bmp.width / W, ky = this.bmp.height / H;
+    const r = p.size * 1.1, x = clamp(p.x - r, 0, W), y = clamp(p.y + hopY - r - 8, 0, H), x2 = clamp(p.x + r, 0, W), y2 = clamp(p.y + hopY + r + 8, 0, H), kx = this.bmp.width / W, ky = this.bmp.height / H;
     if (x2 > x && y2 > y) ctx.drawImage(this.bmp, x * kx, y * ky, (x2 - x) * kx, (y2 - y) * ky, x, y, x2 - x, y2 - y);
     ctx.restore();
   },

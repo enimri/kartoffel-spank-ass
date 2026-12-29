@@ -284,7 +284,7 @@ function drawPotatoOverlays(p, s) {
   }
 }
 function drawTwistsTop() {
-  if (state === 'play' && combo >= 10 && stun <= 0) {
+  if (state === 'play' && combo >= 10 && stun <= 0 && !mouse.touch) { // phones get a button instead (js/touch.js)
     const pulse = 0.5 + 0.5 * Math.sin(clock * 8);
     ctx.font = `bold ${18 + pulse * 4}px "Comic Sans MS", sans-serif`; ctx.textAlign = 'center';
     ctx.lineWidth = 5; ctx.strokeStyle = '#3b2a14'; ctx.fillStyle = '#ff9ad5';

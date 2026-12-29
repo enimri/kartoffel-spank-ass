@@ -1,5 +1,5 @@
 // ================= STARTUP & MAIN LOOP =================
-if (!save.introSeen) startIntro(showMenu); else showMenu();
+if (!openChallengeLink()) { if (!save.introSeen) startIntro(showMenu); else showMenu(); }
 let last = performance.now();
 function loop(t) {
   const cap = save.gfx && save.gfx.fps;

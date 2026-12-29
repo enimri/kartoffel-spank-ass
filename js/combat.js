@@ -1,5 +1,5 @@
 // ================= INPUT =================
-function setPos(e) { mouse.x = e.clientX; mouse.y = e.clientY; mouse.touch = e.pointerType === 'touch'; }
+function setPos(e) { mouse.x = e.clientX / VZ; mouse.y = e.clientY / VZ; mouse.touch = e.pointerType === 'touch'; }
 cv.addEventListener('pointermove', setPos);
 cv.addEventListener('pointerdown', e => { if (e.button === 2) return; setPos(e); if (state === 'intro') return finishIntro(); if (state === 'replay') return stopReplay(); slap(); });
 

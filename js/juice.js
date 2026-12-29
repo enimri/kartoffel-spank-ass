@@ -148,17 +148,8 @@ function rumble(ms) {
   } catch (e) {}
 }
 
-// ---------- extra input: right-click / two fingers = finisher, click ends replay ----------
-const activeTouches = new Set();
-cv.addEventListener('contextmenu', e => { e.preventDefault(); if (state === 'play') finisher(); });
-cv.addEventListener('pointerdown', e => {
-  if (e.pointerType === 'touch') {
-    activeTouches.add(e.pointerId);
-    if (activeTouches.size >= 2 && state === 'play') finisher();
-  }
-}, true);
-const dropTouch = e => activeTouches.delete(e.pointerId);
-cv.addEventListener('pointerup', dropTouch); cv.addEventListener('pointercancel', dropTouch);
+// ---------- extra input: right-click = finisher, click ends replay ----------
+cv.addEventListener('contextmenu', e => { e.preventDefault(); if (state === 'play' && !mouse.touch) finisher(); }); // not on phones: a long press fires this too
 
 // ---------- settings & help additions ----------
 const baseSettings = SCREENS.settings;
@@ -178,13 +169,13 @@ ov.addEventListener('change', e => {
 const baseHelp = SCREENS.help;
 SCREENS.help = () => {
   const extra = save.lang !== 'de' ? [
-    '💥 <b>Finisher</b>: at a 10+ combo, right-click (or F, or two fingers) to spend it on one giant slap that hits everything.',
+    '💥 <b>Finisher</b>: at a 10+ combo, right-click (or F, or the 💥 button on phones) to spend it on one giant slap that hits everything.',
     '🛡️ <b>Counter</b>: a potato flashing red with ❗ is about to throw. Slap its butt now for x3.',
     '🌪️ <b>Tornado</b> sucks potatoes in: slap the tornado to fling them all. 🟫 <b>Quicksand</b>: slap sinking potatoes out (+40). 🐔 <b>Chickens</b> eat fries piles (−25): click to shoo them.',
     '🧙 Wizard swaps butt and face · 🪞 Mirror copies your hand · 💂 Bodyguards protect the boss · 🏁 Racer: one sprint, x5 · 🗼 Stack: slap from the bottom.',
     '🎮 Gamepad: stick = hand, A = slap, B = finisher, Start = pause. ⚔️ Versus: P2 uses WASD/arrows + Space (Q = finisher) or a gamepad.',
   ] : [
-    '💥 <b>Finisher</b>: Ab einer 10er Combo Rechtsklick (oder F, oder zwei Finger): ein Riesenklatscher, der alles trifft.',
+    '💥 <b>Finisher</b>: Ab einer 10er Combo Rechtsklick (oder F, oder der 💥-Knopf am Handy): ein Riesenklatscher, der alles trifft.',
     '🛡️ <b>Konter</b>: Blinkt eine Kartoffel rot mit ❗, holt sie gleich zum Wurf aus. Jetzt auf den Po = x3.',
     '🌪️ <b>Tornado</b> saugt Kartoffeln ein: Klatsch den Tornado, um alle rauszuschleudern. 🟫 <b>Treibsand</b>: Versinkende rausklatschen (+40). 🐔 <b>Hühner</b> fressen Pommes-Haufen (−25): anklicken zum Verscheuchen.',
     '🧙 Zauberer vertauscht Po und Gesicht · 🪞 Spiegel macht deine Hand nach · 💂 Leibwache schützt den Boss · 🏁 Rennkartoffel: ein Sprint, x5 · 🗼 Stapel: von unten abklatschen.',

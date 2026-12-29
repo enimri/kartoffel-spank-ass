@@ -142,7 +142,7 @@ function drawPotato(p) {
   if (p.kind === 'fry') return drawFry(p);
   if (p.kind === 'croquette') return drawCroquette(p);
   const in3D = use3D(p); // body, legs and shadow come from js/gfx3d.js
-  const s = p.size, hopY = -Math.abs(Math.sin(p.hop)) * (p.kind === 'balloon' || (in3D && p.frozen > 0) ? 0 : 8);
+  const s = p.size, hopY = p.rag ? -p.rag.h * .8 : -Math.abs(Math.sin(p.hop)) * (p.kind === 'balloon' || (in3D && p.frozen > 0) ? 0 : 8);
   const ghostA = p.kind === 'ghost' ? clamp(0.1 + p.hits * 0.12 + 0.05 * Math.sin(clock * 5), 0.06, 0.75) : 1;
   if (p.kind === 'balloon' && !p.flying) {
     const b = balloonPos(p);
@@ -160,6 +160,7 @@ function drawPotato(p) {
     ctx.beginPath(); ctx.ellipse(0, s * .7, s * .9, s * .18, 0, 0, Math.PI * 2); ctx.fill();
   } else if (p.flying) ctx.rotate(p.spin);
   ctx.translate(0, hopY);
+  if (p.rag) ctx.rotate(p.spin);
   ctx.scale(in3D ? G3.turnOf(p) : dirOf(p), 1);
   const sq = p.squash;
   ctx.scale(1 + sq * .12, 1 - sq * .1);
