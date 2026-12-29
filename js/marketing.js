@@ -102,6 +102,13 @@ async function runTrailer() {
   card('SLAP THEIR\nSTARCHY BUTTS!', 2.6); await wait(4200);
   put('golden', W * .5, H * .5); put('stack', W * .2, H * .75);
   card('BUILD HUGE COMBOS', 2.2); await wait(3800);
+  // 2b. ragdoll: one bomb sends a whole crowd flying
+  mark('ragdoll'); bot = null; startMode('classic'); quiet(); rules.noSpawn = true; timeLeft = 33; potatoes = [];
+  const bomb = put('bomb', W * .5, H * .56); bomb.life = 9;
+  ['normal', 'golden', 'normal', 'wizard', 'normal', 'knight', 'mama', 'normal', 'normal'].forEach((k, i) => { const a = i / 9 * Math.PI * 2, p = put(k, W * .5 + Math.cos(a) * 330, H * .56 + Math.sin(a) * 210); p.throwCd = 1e9; p.facing = Math.cos(a) > 0 ? 1 : -1; });
+  const bb = buttPos(bomb); mouse.x = bb.x - 130; mouse.y = bb.y + 60; card('SEND THEM FLYING', 3);
+  await wait(900); { const b = buttPos(bomb); mouse.x = b.x; mouse.y = b.y; mouse.down = 1; } detonate(bomb);
+  await wait(500); bot = { rate: 0.2, cd: 0 }; await wait(3700);
   // 3. finisher
   mark('finisher'); combo = Math.max(combo, 12); comboTimer = 5;
   for (let i = 0; i < 6; i++) put(['normal', 'ninja', 'sweet', 'normal', 'knight', 'twin'][i], W * (.15 + i * .14), H * (i % 2 ? .35 : .65));
