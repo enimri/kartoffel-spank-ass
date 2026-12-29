@@ -1,6 +1,6 @@
 // ================= FEEDBACK: three questions for testers =================
 // Nothing is sent from here. The tester sees the whole message and shares or copies it themselves.
-const GAME_VERSION = '1.3.0'; // tools/build_web.py checks this against package.json
+const GAME_VERSION = '1.3.1'; // tools/build_web.py checks this against package.json
 const fb = { text: '', again: '', smooth: '' };
 
 // frame times while playing, so "it stutters" comes with a number
