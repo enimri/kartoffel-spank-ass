@@ -109,11 +109,13 @@ function makeOffscreen(query, outDir) {
   const win = new BrowserWindow({
     width: 1920, height: 1080, show: false, useContentSize: true, transparent: true, backgroundColor: '#00000000',
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'), contextIsolation: true, offscreen: true, backgroundThrottling: false,
+      preload: path.join(__dirname, 'preload.js'), contextIsolation: true, backgroundThrottling: false,
+      offscreen: TRAILER ? { useSharedTexture: true } : true, // the trailer records from the canvas, so skip the slow CPU copy
       autoplayPolicy: 'no-user-gesture-required',
     },
   });
   win.webContents.setFrameRate(60);
+  win.webContents.on('paint', e => { if (e.texture) e.texture.release(); });
   ipcMain.handle('shots:resize', (e, w, h) => { win.setContentSize(w, h); return true; });
   ipcMain.handle('shots:capture', async (e, name, transparent) => {
     const img = await win.webContents.capturePage();

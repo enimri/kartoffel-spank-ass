@@ -88,8 +88,8 @@ steamcmd asks for your password and Steam Guard code **(you)**. Then set the bui
 | `npm run i18n` | rebuild the translations after editing `tools/i18n/*.json` |
 | `python tools/devserver.py 8124` | local web server for testing in a browser |
 
-Converting a new trailer recording:
+Converting a new trailer recording (the filter puts the end card's music under the silent intro):
 ```powershell
-ffmpeg -i steam\video\trailer_raw.webm -vf "fps=60,format=yuv420p" -c:v libx264 -preset slow -crf 18 -af "loudnorm=I=-16:TP=-1.5:LRA=11" -c:a aac -b:a 192k -movflags +faststart steam\video\trailer.mp4
+ffmpeg -framerate 60 -i steam\video\trailer_raw.h264 -i steam\video\trailer_raw.webm -filter_complex "[1:a]asplit[a][b];[b]atrim=38.7:43.9,asetpts=PTS-STARTPTS,afade=t=in:d=0.8,afade=t=out:st=4.6:d=0.6,adelay=1000:all=1[m];[a][m]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11[out]" -map 0:v -map "[out]" -vf format=yuv420p -c:v libx264 -preset fast -crf 25 -c:a aac -b:a 192k -ar 48000 -shortest -movflags +faststart steam\video\trailer.mp4
 ```
 Set `KSA_STEAM_APP_ID=480` (Valve's public test app) to try the Steam features before you have your own App ID.

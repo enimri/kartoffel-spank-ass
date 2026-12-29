@@ -72,8 +72,19 @@ async function runTrailer() {
 
   const a = audio(); applyVolumes();
   const dest = a.createMediaStreamDestination(); busMusic.connect(dest); busSfx.connect(dest);
-  const stream = new MediaStream([...cv.captureStream(60).getVideoTracks(), ...dest.stream.getAudioTracks()]);
-  const rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9,opus', videoBitsPerSecond: 18e6 });
+  // Picture: canvas frames go straight to the hardware H.264 encoder, one per 1/60 s slot (MediaRecorder drops frames).
+  // Sound: MediaRecorder. ffmpeg joins both, see steam/STEAM-CHECKLIST.md.
+  const rec = new MediaRecorder(dest.stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 256e3 });
+  const video = []; let slot = 0, fresh = 0, recording = false;
+  const enc = new VideoEncoder({ output: c => { const d = new Uint8Array(c.byteLength); c.copyTo(d); video.push(d); }, error: e => console.warn('encoder: ' + e) });
+  enc.configure({ codec: 'avc1.640033', width: cv.width, height: cv.height, framerate: 60, bitrate: 45e6, hardwareAcceleration: 'prefer-hardware', latencyMode: 'realtime', avc: { format: 'annexb' } });
+  const grab = () => { // runs after the game has drawn its frame
+    if (!recording) return;
+    const due = Math.floor((performance.now() - t0) * .06) + 1;
+    if (due > slot) fresh++;
+    while (slot < due) { const fr = new VideoFrame(cv, { timestamp: Math.round(slot * 1e6 / 60) }); enc.encode(fr, { keyFrame: slot % 120 === 0 }); fr.close(); slot++; }
+    requestAnimationFrame(grab);
+  };
   const chunks = []; rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
   const marks = []; let t0 = 0;
   const mark = name => marks.push({ name, t: +((performance.now() - t0) / 1000).toFixed(2) });
@@ -81,7 +92,7 @@ async function runTrailer() {
   const put = (k, x, y) => { const p = makePotato(k, x, y); p.patience = Infinity; potatoes.push(p); return p; };
   trailerHud = true;
 
-  rec.start(500); t0 = performance.now();
+  rec.start(500); t0 = performance.now(); recording = true; requestAnimationFrame(grab);
   // 1. intro cartoon
   mark('intro'); startIntro(() => {}); await wait(6200);
   // 2. gameplay
@@ -110,7 +121,7 @@ async function runTrailer() {
   // 6. grandma gag
   mark('grandma'); startMode('classic'); quiet(); timeLeft = 30; potatoes = []; weather = null; tornado = null; sands = [];
   const oma = put('oma', W * .55, H * .55); oma.life = 99; put('normal', W * .25, H * .4);
-  bot = { rate: 0.2, cd: 1.2, oma: true }; mouse.x = W * .2; mouse.y = H * .7;
+  bot = { rate: 1.6, cd: 1.2, oma: true }; // one scolding at a time mouse.x = W * .2; mouse.y = H * .7;
   card('...BUT NEVER\nSLAP GRANDMA', 2.8, { size: 80 }); await wait(4200);
   // 7. versus
   mark('versus'); bot = null; startMode('versus'); quiet(); timeLeft = 40;
@@ -123,10 +134,12 @@ async function runTrailer() {
   mouse.x = -200; mouse.y = -200;
   card('KARTOFFEL\nSPANK ASS', 5.5, { full: true, size: 150, sub: 'Wishlist now on Steam' }); await wait(5400);
   mark('end');
+  recording = false; console.warn(`${fresh} different frames in ${slot} slots`);
   rec.stop(); await new Promise(r => { rec.onstop = r; });
   trailerHud = false;
-  const blob = new Blob(chunks, { type: 'video/webm' });
-  await D.saveFile('trailer_raw.webm', new Uint8Array(await blob.arrayBuffer()));
+  await enc.flush();
+  await D.saveFile('trailer_raw.h264', new Uint8Array(await new Blob(video).arrayBuffer()));
+  await D.saveFile('trailer_raw.webm', new Uint8Array(await new Blob(chunks).arrayBuffer()));
   await D.saveFile('trailer_marks.json', new TextEncoder().encode(JSON.stringify(marks, null, 1)));
   D.shotsDone();
 }
