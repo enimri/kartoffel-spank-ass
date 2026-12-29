@@ -55,15 +55,18 @@ const SKINS = {
 };
 
 function drawFry(p) {
+  if (use3D(p)) { const k = p.size / 30; G3.stampRect(p, p.x - 8 * k, p.y - 30 * k, 16 * k, 48 * k); }
   ctx.save();
   ctx.translate(p.x, p.y - Math.abs(Math.sin(p.hop)) * 6);
   const k = p.size / 30; ctx.scale(k, k);
   ctx.rotate(Math.sin(p.hop) * 0.2);
   ctx.strokeStyle = '#8a6a00'; ctx.lineWidth = 3;
   const leg = Math.sin(p.hop) * 6;
+  if (!use3D(p)) {
   ctx.beginPath(); ctx.moveTo(-4, 18); ctx.lineTo(-4 + leg, 30); ctx.moveTo(4, 18); ctx.lineTo(4 - leg, 30); ctx.stroke();
   ctx.fillStyle = '#f2c94c';
   ctx.beginPath(); ctx.roundRect(-8, -24, 16, 44, 5); ctx.fill(); ctx.stroke();
+  }
   ctx.fillStyle = '#fff';
   ctx.beginPath(); ctx.arc(-3, -12, 4, 0, Math.PI * 2); ctx.arc(4, -12, 4, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#000';
@@ -72,13 +75,15 @@ function drawFry(p) {
 }
 
 function drawCroquette(p) {
-  const s = p.size;
+  const s = p.size, in3D = use3D(p);
+  if (in3D) G3.stampRect(p, p.x - .9 * s, p.y - Math.abs(Math.sin(p.hop)) * 5 - .47 * s, 1.8 * s, .94 * s);
   ctx.save();
   ctx.translate(p.x, p.y);
-  ctx.fillStyle = 'rgba(0,0,0,.2)';
-  ctx.beginPath(); ctx.ellipse(0, s * .65, s, s * .2, 0, 0, Math.PI * 2); ctx.fill();
+  if (!in3D) { ctx.fillStyle = 'rgba(0,0,0,.2)';
+  ctx.beginPath(); ctx.ellipse(0, s * .65, s, s * .2, 0, 0, Math.PI * 2); ctx.fill(); }
   ctx.translate(0, -Math.abs(Math.sin(p.hop)) * 5);
   ctx.scale(p.facing, 1);
+  if (!in3D) {
   ctx.strokeStyle = '#5a2e0a'; ctx.lineWidth = 4;
   const leg = Math.sin(p.hop) * 8;
   ctx.beginPath(); ctx.moveTo(-s * .4, s * .4); ctx.lineTo(-s * .4 + leg, s * .65); ctx.moveTo(s * .4, s * .4); ctx.lineTo(s * .4 - leg, s * .65); ctx.stroke();
@@ -86,6 +91,7 @@ function drawCroquette(p) {
   ctx.beginPath(); ctx.roundRect(-s * .95, -s * .5, s * 1.9, s, s * .5); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#d9903a';
   for (const [x, y] of [[-.6, -.2], [-.2, .15], [.1, -.25], [-.45, .2], [.3, .2]]) { ctx.beginPath(); ctx.arc(x * s, y * s, s * .07, 0, Math.PI * 2); ctx.fill(); }
+  }
   ctx.fillStyle = '#fff';
   ctx.beginPath(); ctx.arc(s * .45, -s * .12, s * .16, 0, Math.PI * 2); ctx.arc(s * .75, -s * .12, s * .14, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#000';
@@ -387,6 +393,7 @@ function drawTwinArms() {
 }
 
 function drawPiles() {
+  if (G3.on) return; // cartons are 3D props
   for (const pl of piles) {
     ctx.globalAlpha = Math.min(1, pl.t);
     ctx.save(); ctx.translate(pl.x, pl.y);

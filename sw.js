@@ -1,5 +1,5 @@
 // Offline support: serve the game from cache, refresh the cache in the background.
-const CACHE = 'kartoffel-v3';
+const CACHE = 'kartoffel-v4';
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icon.svg',
   ...['util', 'data', 'audio', 'announce', 'state', 'flow', 'intro', 'screens', 'combat', 'update', 'draw',

@@ -11,6 +11,8 @@
 //  - Emission            : glowing materials that also light their surroundings
 //  - Volumetric light    : ray-marched, shadowed light shafts at reduced resolution
 //  - Motion blur         : per-pixel velocity buffer
+//  - PBR materials       : metallic/roughness, Cook-Torrance GGX for sun, lamps and reflections (pbrLight, envBRDF)
+//  - Instancing          : one draw call per mesh type for all body parts and props, one for thousands of grass tufts
 //  - ACES tone mapping   : HDR (half float) to display, RRT+ODT fit
 // World units are CSS pixels: X right, Y up, Z towards the viewer. Z = 0 is the horizon line.
 
@@ -81,6 +83,15 @@ function subdividedMesh(cage, levels) {
     data.set([...p, ...m], i * 6);
   });
   return { data, index: new Uint16Array(f.flatMap(q => [q[0], q[1], q[2], q[0], q[2], q[3]])) };
+}
+function boxMesh() { // sharp edges need one normal per face, so no subdivision here
+  const data = [], index = [];
+  for (let a = 0; a < 3; a++) for (const s of [-1, 1]) {
+    const o = data.length / 6, n = [0, 0, 0]; n[a] = s;
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = [0, 0, 0]; p[a] = s; p[(a + 1) % 3] = u; p[(a + 2) % 3] = v; data.push(...p, ...n); }
+    index.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  }
+  return { data: new Float32Array(data), index: new Uint16Array(index) };
 }
 const cubeCage = f => Array.from({ length: 8 }, (_, i) => f([i & 4 ? 1 : -1, i & 2 ? 1 : -1, i & 1 ? 1 : -1], i));
 
@@ -191,6 +202,28 @@ float occlusion(vec3 p, vec3 n, int skipP) {
     vec3 d = uBS[i].xyz - p; float l2 = dot(d, d), r = uBS[i].w * .72; a *= 1. - .85 * clamp(max(dot(n, d) / sqrt(l2), 0.) * r * r / l2, 0., 1.); }
   return a;
 }
+// --- physically based shading: GGX distribution, Smith visibility, Schlick Fresnel ---
+// Light colours are pre-multiplied by PI, so diffuse is albedo * light and specular carries the PI.
+vec3 pbrLight(vec3 n, vec3 v, vec3 l, vec3 alb, float rough, float metal) {
+  float nl = max(dot(n, l), 0.), nv = max(dot(n, v), .05); if (nl <= 0.) return vec3(0);
+  vec3 h = normalize(l + v), F0 = mix(vec3(.04), alb, metal); float nh = max(dot(n, h), 0.), a = max(rough * rough, .006), a2 = a * a;
+  float q = nh * nh * (a2 - 1.) + 1., D = a2 / (q * q);                       // GGX (times PI)
+  float vis = .5 / (nl * sqrt(nv * nv * (1. - a2) + a2) + nv * sqrt(nl * nl * (1. - a2) + a2));
+  vec3 F = F0 + (1. - F0) * pow(1. - max(dot(h, v), 0.), 5.);
+  return ((1. - F) * (1. - metal) * alb + min(D * vis, 60.) * F) * nl;
+}
+vec3 envBRDF(vec3 F0, float rough, float nv) {                                // split-sum fit (Karis)
+  vec4 r = rough * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+  return F0 * (a * -1.04 + r.z) + a * 1.04 + r.w; }
+vec3 emittersPBR(vec3 p, vec3 n, vec3 v, vec3 alb, float rough, float metal, int skip) {
+  vec3 s = vec3(0);
+  for (int i = 0; i < uNE; i++) {
+    vec3 l = uEP[i].xyz - p; float d = length(l), r = uEP[i].w; l /= d; float a = 1. / (1. + d * d / (r * r));
+    if (a < .01) continue;
+    if (i == 0 && uField == 3) a *= lightRay(p + n * 2., l, d, skip, .12);
+    s += uEL[i] * a * (pbrLight(n, v, l, alb, max(rough, .12), metal) * .8 + alb * (1. - metal) * .2);
+  }
+  return s; }
 vec3 simpleLit(vec3 p, vec3 n, int id) {      // shading of whatever a reflection ray hits
   float s = max(dot(n, uSunDir), 0.); if (s > 0.) s *= lightRay(p + n * 2., uSunDir, 1e5, -1, .05) * gobo(p);
   return uCol[id] * (uSun * s + skyFast(vec3(0, .5 + .5 * n.y, 0)) + emitters(p, n, -1)); }
@@ -253,68 +286,96 @@ void main() {
   }
   if (uSnow > 0.) { alb = mix(alb, vec3(.86, .90, .95), uSnow * smoothstep(.2, .7, noise(g * .02) * .6 + noise(g * .09) * .4 + uSnow * .35)); }
   if (uWet > 0. && !indoor) { float pud = smoothstep(.50, .62, noise(g * .008 + 7.)) * uWet; alb *= mix(1., .45, max(pud, uWet * .4)); refl = max(refl, .42 * pud); rough = mix(rough, .02, pud); N = normalize(mix(N, vec3(0, 1, 0), pud)); }
-  float sun = max(dot(N, uSunDir), 0.) * lightRay(P + vec3(0, .5, 0), uSunDir, 1e5, -1, .055) * gobo(P);
   float ao = occlusion(P, vec3(0, 1, 0), -1);
-  vec3 c = alb * (uSun * sun + (uZen * .75 + uHor * .25) * ao + emitters(P, N, -1));
+  float gr2 = clamp(rough * 1.6 + .25 * (1. - step(.05, refl)), .06, .95), lit = lightRay(P + vec3(0, .5, 0), uSunDir, 1e5, -1, .055) * gobo(P);
+  vec3 c = uSun * lit * pbrLight(N, -VIEW, uSunDir, alb, gr2, 0.) + alb * (uZen * .75 + uHor * .25) * ao + emittersPBR(P, N, -VIEW, alb, gr2, 0., -1);
   if (refl > .01) {                                      // traced reflection ray
     vec3 rn = normalize(vec3((noise(g * .25 + uTime * uWet) - .5) * rough, 1., (noise(g * .25 + 9.) - .5) * rough)), rd = reflect(VIEW, rn), n; int id;
     float t = hitScene(P + vec3(0, 1, 0), rd, -1, n, id);
     vec3 r = id >= 0 ? simpleLit(P + rd * t, n, id) : uField == 3 ? vec3(0) : skyFast(rd);
-    c += r * (refl + (1. - refl) * .15 * refl);
-    for (int i = 0; i < uNE; i++) c += uEL[i] * refl * pow(max(dot(rd, normalize(uEP[i].xyz - P)), 0.), 220.) * 3.;
+    c += r * refl;
   }
   if (!indoor) { float haze = exp(-(sp.y - uHZ) / 85.) * .75; c = mix(c, uHor, haze); }  // Rayleigh distance haze
   oCol = vec4(c, 1.);
 }`;
 
+// Per-instance attributes (32 floats): see inst() in the renderer.
 const GLSL_MESH_VS = `#version 300 es
 precision highp float;
 layout(location = 0) in vec3 aP; layout(location = 1) in vec3 aN;
-uniform vec3 uPos, uPos0, uRad; uniform vec4 uRot, uRot0; uniform vec2 uView; uniform float uHZ;
-out vec3 vP, vN, vL; out vec2 vV;
+layout(location = 2) in vec4 iPos; layout(location = 3) in vec4 iPos0; layout(location = 4) in vec4 iRad;  // +seed, +ray-scene part, +ray-scene object
+layout(location = 5) in vec4 iRot; layout(location = 6) in vec4 iRot0;
+layout(location = 7) in vec4 iAlb; layout(location = 8) in vec4 iEmi; layout(location = 9) in vec4 iSkin;   // +roughness, +metal, skin bumps / frost / wetness
+uniform vec2 uView; uniform float uHZ;
+out vec3 vP, vN, vL; out vec2 vV; flat out vec4 fAlb, fEmi, fSkin; flat out float fSeed; flat out ivec2 fId;
 vec3 qrot(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 vec2 scr(vec3 p) { return vec2(p.x, uHZ + p.z * .6 - p.y * .8); }
 void main() {
-  vP = uPos + qrot(uRot, aP * uRad); vN = qrot(uRot, aN / uRad); vL = aP;
-  vec2 s = scr(vP); vV = s - scr(uPos0 + qrot(uRot0, aP * uRad));
+  vP = iPos.xyz + qrot(iRot, aP * iRad.xyz); vN = qrot(iRot, aN / iRad.xyz); vL = aP;
+  vec2 s = scr(vP); vV = s - scr(iPos0.xyz + qrot(iRot0, aP * iRad.xyz));
+  fAlb = iAlb; fEmi = iEmi; fSkin = iSkin; fSeed = iPos.w; fId = ivec2(iPos0.w, iRad.w);
   gl_Position = vec4(s.x / uView.x * 2. - 1., 1. - s.y / uView.y * 2., dot(vP, vec3(0., -.6, -.8)) / 9000., 1.);
 }`;
 const GLSL_MESH_FS = GLSL_COMMON + `
-in vec3 vP, vN, vL; in vec2 vV;
+in vec3 vP, vN, vL; in vec2 vV; flat in vec4 fAlb, fEmi, fSkin; flat in float fSeed; flat in ivec2 fId;
 layout(location = 0) out vec4 oCol; layout(location = 1) out vec4 oVel;
-uniform vec3 uAlb, uEmi; uniform vec4 uMat;   // roughness, metal, bumps, frost
-uniform int uSelf, uPotato; uniform float uSeed, uVelK;
+uniform float uVelK;
 float h3(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float n3(vec3 p) { p += 50.; vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 e = vec2(0, 1);
   return mix(mix(mix(h3(i), h3(i + e.yxx), f.x), mix(h3(i + e.xyx), h3(i + e.yyx), f.x), f.y), mix(mix(h3(i + e.xxy), h3(i + e.yxy), f.x), mix(h3(i + e.xyy), h3(i + e.yyy), f.x), f.y), f.z); }
 void main() {
-  vec3 N = normalize(vN), q = vL * 3. + uSeed; vec3 alb = uAlb;
-  if (uMat.z > 0.) {                                   // potato skin: lumps, pores, eyes
+  int self = fId.x, obj = fId.y; vec3 N = normalize(vN), V = -VIEW, q = vL * 3. + fSeed, alb = fAlb.rgb; float rough = fAlb.w, metal = fEmi.w, bump = fSkin.x;
+  if (bump > 0.) {                                     // potato skin: lumps, pores, eyes, uneven roughness
     float e = .06; vec3 g = vec3(n3(q * 2. + vec3(e, 0, 0)), n3(q * 2. + vec3(0, e, 0)), n3(q * 2. + vec3(0, 0, e))) - n3(q * 2.);
-    N = normalize(N - g / e * .22 * uMat.z);
-    alb *= .80 + .42 * n3(q * 2.6); alb = mix(alb, alb * vec3(.45, .36, .28), smoothstep(.70, .80, n3(q * 1.3 + 5.)) * .8 * uMat.z);
+    N = normalize(N - g / e * .22 * bump);
+    float eye = smoothstep(.70, .80, n3(q * 1.3 + 5.)) * .8 * bump;
+    alb *= .80 + .42 * n3(q * 2.6); alb = mix(alb, alb * vec3(.45, .36, .28), eye);
+    rough = clamp(rough + (n3(q * 5.) - .5) * .30 * bump + eye * .15, .05, 1.);
   }
-  alb = mix(alb, vec3(.55, .75, .92), uMat.w * .6);
-  float ndl = dot(N, uSunDir), wrap = max(ndl * .85 + .15, 0.);  // slight wrap: starch is translucent
-  float sun = wrap > 0. ? wrap * lightRay(vP + N * 3., uSunDir, 1e5, uSelf, .055) * gobo(vP) : 0.;
-  float ao = occlusion(vP, N, uPotato) * (.55 + .45 * smoothstep(-1., .6, N.y));
-  vec3 sky = skyFast(vec3(0, max(N.y, 0.), 0)), bounce = uField == 1 ? vec3(.5, .42, .32) : uField == 3 ? vec3(.1) : uField == 2 ? vec3(.4, .5, .6) : vec3(.14, .26, .06);
-  vec3 amb = mix(bounce * (uSun * .32 * max(uSunDir.y, 0.) + uZen), sky, N.y * .5 + .5) * ao;
-  vec3 c = alb * (1. - uMat.y * .85) * (uSun * sun + amb + emitters(vP, N, uSelf));
-  vec3 F0 = mix(vec3(.04), alb, uMat.y), H = normalize(uSunDir - VIEW); float ndv = max(dot(N, -VIEW), 0.);
-  vec3 F = F0 + (1. - F0) * pow(1. - ndv, 5.) * (1. - uMat.x * .7);
-  float pw = 2. / max(uMat.x * uMat.x * uMat.x, .002);
-  c += F0 * uSun * sun * pow(max(dot(N, H), 0.), pw) * (pw + 2.) * .06;
-  float gl = 1. - uMat.x;
-  if (gl > .5) {                                        // glossy: trace the reflection
-    vec3 rd = reflect(VIEW, N), n; int id; float t = hitScene(vP + N * 2., rd, uPotato, n, id); vec3 r;
-    if (id >= 0) r = simpleLit(vP + rd * t, n, id);
-    else if (rd.y < 0.) { vec3 g = vP + rd * (-vP.y / rd.y); r = bounce * (uSun * uSunDir.y * lightRay(g, uSunDir, 1e5, -1, .05) * gobo(g) + uZen); }
-    else r = skyFast(rd) * 1.3;
-    c += r * F * gl * 1.2;
-  } else c += sky * F * gl * .5;
-  oCol = vec4(c + uEmi, 1.); oVel = vec4(vV * uVelK, 0., 1.);
+  alb = mix(alb, vec3(.55, .75, .92), fSkin.y * .6);
+  float wet = fSkin.z * smoothstep(-.4, .8, N.y); alb *= 1. - .35 * wet; rough = mix(rough, .16, wet * .85);   // rain runs down from the top
+  float nv = max(dot(N, V), .05), lit = lightRay(vP + N * 3., uSunDir, 1e5, self, .055) * gobo(vP);
+  float ao = occlusion(vP, N, obj) * (.55 + .45 * smoothstep(-1., .6, N.y));
+  vec3 bounce = uField == 1 ? vec3(.5, .42, .32) : uField == 3 ? vec3(.1) : uField == 2 ? vec3(.4, .5, .6) : vec3(.14, .26, .06);
+  vec3 low = bounce * (uSun * .32 * max(uSunDir.y, 0.) + uZen), amb = mix(low, skyFast(vec3(0, max(N.y, 0.), 0)), N.y * .5 + .5) * ao;
+  vec3 c = uSun * lit * pbrLight(N, V, uSunDir, alb, rough, metal);
+  c += alb * (1. - metal) * uSun * lit * .10 * smoothstep(-.35, .1, dot(N, uSunDir));                         // a little light seeps through starch
+  c += alb * (1. - metal) * amb + emittersPBR(vP, N, V, alb, rough, metal, self);
+  vec3 rd = reflect(VIEW, N), env;                      // reflections: traced when smooth enough to see a picture in them
+  if (rough < .5) {
+    vec3 n; int id; float t = hitScene(vP + N * 2., rd, obj, n, id);
+    if (id >= 0) env = simpleLit(vP + rd * t, n, id);
+    else if (rd.y < 0.) { vec3 g = vP + rd * (-vP.y / rd.y); env = bounce * (uSun * uSunDir.y * lightRay(g, uSunDir, 1e5, -1, .05) * gobo(g) + uZen); }
+    else env = skyFast(rd) * 1.3;
+    env = mix(env, amb, smoothstep(.25, .5, rough));
+  } else env = mix(low, skyFast(vec3(rd.x, max(rd.y, 0.), rd.z)), smoothstep(-.3, .3, rd.y));
+  c += env * envBRDF(mix(vec3(.04), alb, metal), rough, nv) * mix(ao, 1., metal);
+  oCol = vec4(c + fEmi.rgb, 1.); oVel = vec4(vV * uVelK, 0., 1.);
 }`;
+
+// Grass: no vertex data at all. Every tuft is an instance; position, size and colour come from its number.
+const GLSL_GRASS_VS = GLSL_COMMON + `
+uniform vec2 uView, uGrid; out vec3 vC;
+void main() {
+  float id = float(gl_InstanceID), blade = float(gl_VertexID / 3); int v = gl_VertexID % 3;
+  vec2 cell = vec2(mod(id, uGrid.x), floor(id / uGrid.x)), r = vec2(hash(cell + 3.7), hash(cell + 91.3));
+  vec3 b = vec3((cell.x + r.x) / uGrid.x * uView.x, 0., (cell.y + r.y) / uGrid.y * (uView.y - uHZ) / S + 4.);
+  float row = abs(fract((b.z - b.x * .03) / 190.) - .5), size = (9. + 9. * hash(cell + 17.)) * step(.085, row) * (.55 + .45 * smoothstep(0., 200., b.z)) * (1. - .45 * uSnow);
+  vec2 wind = vec2(sin(uTime * 1.7 + b.x * .012 + b.z * .02) + .5 * sin(uTime * 3.9 + b.x * .05), .4 * cos(uTime * 1.3 + b.x * .02)) * .20;
+  for (int i = 0; i < uNP; i++) { vec3 d = b - vec3(uBS[i].x, 0., uBS[i].z); float rr = uBS[i].w * .85, l = length(d.xz);   // bend away from feet and the hand
+    if (l < rr && uBS[i].y < uBS[i].w * 2.2) { float k = 1. - l / rr; wind += d.xz / max(l, 1.) * k * 1.6; size *= 1. - .45 * k; } }
+  float a = blade * 2.1 + r.x * 6.28; vec2 dir = vec2(cos(a), sin(a)); vec3 p = b + vec3(dir.x, 0, dir.y) * size * .16;
+  if (v == 2) p += vec3((dir * .32 + wind) * size, size * 1.15).xzy; else p.x += (v == 0 ? -1. : 1.) * size * .085;
+  float lit = lightRay(b + vec3(0, 3, 0), uSunDir, 1e5, -1, .055) * gobo(b), tip = v == 2 ? 1. : 0.;
+  vec3 alb = mix(vec3(.10, .24, .035), vec3(.26, .46, .08), hash(cell + 41.)) * mix(.45, 1.25, tip); alb = mix(alb, vec3(.85, .9, .95), uSnow * (.35 + .5 * tip)); alb *= 1. - .3 * uWet;
+  vec3 n = normalize(vec3(dir.x * .4 + wind.x, 1., dir.y * .4 + .25));
+  vC = uSun * lit * (pbrLight(n, -VIEW, uSunDir, alb, mix(.55, .25, uWet), 0.) + alb * .25 * tip) + alb * (uZen * .75 + uHor * .25) * mix(.5, 1., tip) + emitters(b, n, -1) * alb;
+  vec2 s = vec2(p.x, uHZ + p.z * S - p.y * C); vC = mix(vC, uHor, exp(-(s.y - uHZ) / 85.) * .75);
+  gl_Position = size < 1. ? vec4(2, 2, 2, 1) : vec4(s.x / uView.x * 2. - 1., 1. - s.y / uView.y * 2., dot(p, VIEW) / 9000., 1.);
+}`;
+const GLSL_GRASS_FS = `#version 300 es
+precision highp float; in vec3 vC; layout(location = 0) out vec4 oCol; layout(location = 1) out vec4 oVel;
+void main() { oCol = vec4(vC, 1.); oVel = vec4(0); }`;
 
 const GLSL_TRI_VS = `#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1), 0., 1.); }`;
@@ -377,18 +438,22 @@ const G3 = {
         const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const name = gl.getActiveUniform(p, i).name.replace('[0]', ''); u[name] = gl.getUniformLocation(p, name); }
         return { p, u };
       };
-      this.pGround = prog(GLSL_TRI_VS, GLSL_GROUND); this.pMesh = prog(GLSL_MESH_VS, GLSL_MESH_FS);
+      this.pGround = prog(GLSL_TRI_VS, GLSL_GROUND); this.pMesh = prog(GLSL_MESH_VS, GLSL_MESH_FS); this.pGrass = prog(GLSL_GRASS_VS, GLSL_GRASS_FS);
       this.pVol = prog(GLSL_TRI_VS, GLSL_VOLUME); this.pFinal = prog(GLSL_TRI_VS, GLSL_FINAL);
       const mesh = m => {
         const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, m.data, gl.STATIC_DRAW);
         gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.index, gl.STATIC_DRAW);
-        gl.bindVertexArray(null); return { vao, n: m.index.length };
+        const ib = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, ib);
+        for (let i = 0; i < 8; i++) { gl.enableVertexAttribArray(2 + i); gl.vertexAttribPointer(2 + i, 4, gl.FLOAT, false, 128, i * 16); gl.vertexAttribDivisor(2 + i, 1); }
+        gl.bindVertexArray(null); return { vao, ib, n: m.index.length, list: [] };
       };
       const bump = [.12, -.08, .05, .16, -.05, .1, -.12, .04]; // uneven cage corners make it a potato, not an egg
       this.mPotato = mesh(subdividedMesh(cubeCage((c, i) => c.map((v, k) => v * (1 + bump[(i + k * 3) % 8]))), 4));
       this.mRound = mesh(subdividedMesh(cubeCage(c => c), 3));
+      this.mBox = mesh(boxMesh());
+      this.meshes = [this.mPotato, this.mRound, this.mBox];
       this.empty = gl.createVertexArray();
       this.samples = Math.min(4, ...['RGBA16F', 'RG16F', 'DEPTH_COMPONENT24'].map(f => Math.max(0, ...(gl.getInternalformatParameter(gl.RENDERBUFFER, gl[f], gl.SAMPLES) || [0]))));
       this.ok = true;
@@ -422,7 +487,8 @@ const G3 = {
   list() {
     const src = state === 'intro' && introActors ? [introActors.thief, introActors.oma] : potatoes, out = [];
     for (const p of src) {
-      if (p.dead || ['fry', 'croquette', 'ghost'].includes(p.kind)) { p.g3 = false; continue; }
+      if (p.dead || ['fry', 'croquette', 'ghost'].includes(p.kind)) { // sprites or props()
+        if (p.kind === 'ghost') p.g3 = false; continue; }
       const parts = p.kind === 'stack' ? p.stack : 1;
       p.g3 = out.length + parts <= G3_MAXP;
       if (p.g3) for (let i = 0; i < parts; i++) out.push({ p, key: p.id + '_' + i, i, x: p.x, y: p.y - i * p.size * .95, base: p.y, dir: i % 2 ? -dirOf(p) : dirOf(p), hop: p.hop + i * 1.3 });
@@ -483,11 +549,43 @@ const G3 = {
     return out;
   },
 
+  // Fries, croquettes and cartons of fries. Each prop: { bs, col, ray: ellipsoids for the ray tracer, parts }.
+  props() {
+    const out = [], I = [0, 0, 0, 1], FRY = [.90, .54, .10], GLOW = [.16, .085, .012], YAW = Q.axis(0, 1, 0, -.8), tiltZ = a => Q.mul(Q.axis(0, 0, 1, -a), YAW), // turned so one side catches the sun; fried potato lets a little light through
+      up = (x, sy, z) => [x, (G3_HZ + z * S3 - sy) / C3, z];
+    const potatoList = state === 'intro' ? [] : potatoes;
+    for (const p of potatoList) {
+      if (p.dead || (p.kind !== 'croquette' && p.kind !== 'fry')) continue;
+      p.g3 = true; const parts = [], s = p.size;
+      if (p.kind === 'croquette') {
+        const z = (p.y + .65 * s - G3_HZ) / S3, c = up(p.x, p.y - Math.abs(Math.sin(p.hop)) * 5, z), q = Q.axis(1, 0, 0, Math.sin(p.hop) * .3), f = p.facing;
+        parts.push({ m: 'mPotato', c, q, r: [.98 * s, .52 * s, .5 * s], alb: [.52, .20, .045], rough: .78, bump: 1.6 });
+        for (const d of [-1, 1]) { const st = Math.sin(p.hop) * d * .2 * s; parts.push({ m: 'mRound', c: [p.x + d * .4 * s + st, .12 * s + Math.max(0, st) * .5, z + d * .1 * s], q: I, r: [.2 * s, .11 * s, .14 * s], alb: [.09, .04, .018], rough: .4 }); }
+        out.push({ p, parts, bs: [...c, s], col: [.52, .20, .045], ray: [parts[0]] });
+      } else {
+        const k = s / 30, z = (p.y + 30 * k - G3_HZ) / S3, a = Math.sin(p.hop) * .2, hop = Math.abs(Math.sin(p.hop)) * 6, c = up(p.x + 2 * k * a, p.y - hop - 2 * k, z), leg = Math.sin(p.hop) * 6 * k;
+        parts.push({ m: 'mBox', c, q: tiltZ(a), r: [6.5 * k, 26 * k, 6 * k], alb: FRY, rough: .45, bump: .5, emi: GLOW });
+        for (const d of [-1, 1]) parts.push({ m: 'mRound', c: [p.x + d * 5 * k + d * leg, 5 * k, z], q: I, r: [5 * k, 5 * k, 4 * k], alb: [.42, .22, .03], rough: .6 });
+        out.push({ p, parts, bs: [...c, 28 * k], col: FRY, ray: [{ c, q: tiltZ(a), r: [9 * k, 28 * k, 8 * k] }] });
+      }
+    }
+    for (const pl of piles) {
+      const g = clamp(pl.t, .01, 1), z = (pl.y + 22 - G3_HZ) / S3, parts = [], c = [pl.x, 22 * g, z];
+      parts.push({ m: 'mBox', c, q: YAW, r: [17 * g, 22 * g, 15 * g], alb: [.72, .03, .022], rough: .3, emi: [.05, .001, .001] });
+      for (let i = 0; i < 12; i++) { const a = (i % 6 - 2.5) * .15 + (i > 5 ? .06 : 0), q = tiltZ(a), len = (19 + (i * 7) % 6) * g; parts.push({ m: 'mBox', c: V3.add([pl.x, 26 * g, z + (i > 5 ? 6 : -4) * g], Q.rot(q, [0, len, 0])), q, r: [3.6 * g, len, 3.4 * g], alb: FRY, rough: .42, bump: .5, emi: GLOW }); }
+      out.push({ p: pl, parts, bs: [...c, 48 * g], col: [.62, .025, .02], ray: [{ c, q: I, r: [23 * g, 24 * g, 13 * g] }, { c: [pl.x, 56 * g, z], q: I, r: [24 * g, 16 * g, 9 * g] }] });
+    }
+    return out;
+  },
+  inst(mesh, e, e0, o) { // append one instance: 8 vec4 attributes
+    this[mesh].list.push(...e.c, o.seed, ...e0.c, o.self, ...e.r, o.obj, ...e.q, ...e0.q, ...o.alb, o.rough, ...o.emi, o.metal, o.bump, o.frost, o.wet, 0);
+  },
+
   material(p) {
     let [skin] = p.kind === 'boss' ? BOSSES[p.bossType].skin : p.kind === 'stack' ? SKINS.normal : SKINS[p.kind] || SKINS.normal;
     const cook = COOK_AT[p.kind] ? Math.min(1, p.hits / COOK_AT[p.kind]) : 0, c = hexLin(skin), m = { alb: c, mat: [.62, 0, 1, 0], emi: [0, 0, 0] };
     if (cook) m.alb = c.map((v, i) => v + ([.80, .36, .045][i] - v) * cook * .8);
-    if (p.kind === 'golden') { m.mat = [.22, .9, .35, 0]; m.alb = [1, .50, .06]; const g = .22 + .1 * Math.sin(clock * 5); m.emi = [g, g * .55, g * .06]; }
+    if (p.kind === 'golden') { m.mat = [.22, .9, .35, 0]; m.alb = [1, .50, .06]; const g = .34 + .1 * Math.sin(clock * 5); m.emi = [g, g * .5, g * .04]; }
     if (p.kind === 'mirror') { m.mat = [.04, 1, 0, 0]; m.alb = [.92, .95, 1]; }
     if (p.kind === 'bomb') { m.mat = [.28, .55, .15, 0]; if (p.life < 3 && Math.sin(p.life * 20) > 0) m.emi = [1.6, .1, .04]; }
     if (p.frozen > 0) { m.mat = [.12, 0, .3, 1]; m.emi = [.02, .05, .08]; }
@@ -532,10 +630,11 @@ const G3 = {
     });
     for (const pk of pickups) emit(ground(pk.x, pk.y, 20), 60, [1.1, .95, .45]);
     // ray-tracing scene
-    const n = poses.length, hand = state === 'play' && !cellar && n < G3_MAXP + 1, NP = n + (hand ? 1 : 0), M = G3_MAXP + 1;
+    const props = this.props(), traced = props.slice(0, G3_MAXP - poses.length), n = poses.length + traced.length, hand = state === 'play' && !cellar && n < G3_MAXP + 1, NP = n + (hand ? 1 : 0), M = G3_MAXP + 1;
     const BS = new Float32Array(M * 4), EC = new Float32Array(M * 12), EQ = new Float32Array(M * 12), ER = new Float32Array(M * 9), COL = new Float32Array(M * 3);
     const putE = (i, e) => { EC.set(e.c, i * 4); EQ.set(e.q, i * 4); ER.set(e.r, i * 3); };
     poses.forEach((po, i) => { BS.set([...po.o, po.it.p.size * 1.02], i * 4); COL.set(mats[i].alb, i * 3); po.body.forEach((e, j) => putE(i * 3 + j, e)); });
+    traced.forEach((pr, i) => { const o = poses.length + i; pr.obj = o; BS.set(pr.bs, o * 4); COL.set(pr.col, o * 3); for (let j = 0; j < 3; j++) putE(o * 3 + j, pr.ray[j] || { c: [0, -9e4, 0], q: [0, 0, 0, 1], r: [1, 1, 1] }); });
     if (hand) { // the hand hovers over the field and casts a shadow too
       const o = ground(mouse.x, mouse.y, 60 - mouse.down * 35), I = [0, 0, 0, 1]; BS.set([...o, 60], n * 4); COL.set([.9, .6, .42], n * 3);
       putE(n * 3, { c: o, q: I, r: [24, 10, 26] }); putE(n * 3 + 1, { c: V3.add(o, [-8, 0, -34]), q: I, r: [20, 7, 18] }); putE(n * 3 + 2, { c: V3.add(o, [14, 0, 40]), q: I, r: [18, 12, 22] });
@@ -558,21 +657,33 @@ const G3 = {
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
     u = common(this.pMesh, this.w, this.h);
     const blur = save.gfx.blur && dt > 0 ? k * Math.min(3, (1 / 45) / dt) : 0; gl.uniform1f(u.uVelK, blur);
+    for (const m of this.meshes) m.list.length = 0;
+    const wetK = field === 1 || cellar ? 0 : this.wet, zero = [0, 0, 0];
     poses.forEach((po, i) => {
-      const p = po.it.p, m = mats[i], red = hurtLin().map((v, c) => m.alb[c] + (v - m.alb[c]) * p.redness * .75 * (po.it.i ? 0 : 1));
-      gl.uniform1i(u.uPotato, i); gl.uniform1f(u.uSeed, (p.id * 7.3 + po.it.i * 3) % 50);
+      const p = po.it.p, m = mats[i], red = hurtLin().map((v, c) => m.alb[c] + (v - m.alb[c]) * p.redness * .75 * (po.it.i ? 0 : 1)), [rough, metal, bump, frost] = m.mat;
       po.parts.forEach((e, j) => {
-        const e0 = po.prev[j], cheek = j === 1 || j === 2, msh = j === 0 ? this.mPotato : this.mRound;
-        gl.uniform3fv(u.uPos, e.c); gl.uniform4fv(u.uRot, e.q); gl.uniform3fv(u.uRad, e.r); gl.uniform3fv(u.uPos0, e0.c); gl.uniform4fv(u.uRot0, e0.q);
-        gl.uniform1i(u.uSelf, j < 3 ? i * 3 + j : -1);
-        if (cheek && p.armored) { gl.uniform3f(u.uAlb, .72, .76, .8); gl.uniform4f(u.uMat, .15, 1, 0, 0); }
-        else if (e.leg === 2) { gl.uniform3f(u.uAlb, .09, .04, .018); gl.uniform4f(u.uMat, .35, 0, 0, 0); }
-        else if (e.leg) { gl.uniform3fv(u.uAlb, m.alb.map(v => v * .6)); gl.uniform4f(u.uMat, .7, 0, .3, m.mat[3]); }
-        else { gl.uniform3fv(u.uAlb, cheek ? red : m.alb); gl.uniform4f(u.uMat, m.mat[0], m.mat[1], m.mat[2] * (cheek ? .45 : 1), m.mat[3]); }
-        gl.uniform3fv(u.uEmi, e.leg || (cheek && p.armored) ? [0, 0, 0] : m.emi);
-        gl.bindVertexArray(msh.vao); gl.drawElements(gl.TRIANGLES, msh.n, gl.UNSIGNED_SHORT, 0);
+        const cheek = j === 1 || j === 2, o = { seed: (p.id * 7.3 + po.it.i * 3) % 50, self: j < 3 ? i * 3 + j : -1, obj: i, alb: cheek ? red : m.alb, rough, metal, bump: bump * (cheek ? .45 : 1), frost, wet: wetK, emi: m.emi };
+        if (cheek && p.armored) Object.assign(o, { alb: [.72, .76, .8], rough: .2, metal: 1, bump: 0, emi: zero });
+        else if (e.leg === 2) Object.assign(o, { alb: [.09, .04, .018], rough: .35, metal: 0, bump: 0, emi: zero });
+        else if (e.leg) Object.assign(o, { alb: m.alb.map(v => v * .6), rough: Math.max(rough, .5), metal: metal * .5, bump: .3, emi: zero });
+        this.inst(j === 0 ? 'mPotato' : 'mRound', e, po.prev[j], o);
       });
     });
+    props.forEach((pr, i) => {
+      const prev = pr.p.g3prev && pr.p.g3prev.length === pr.parts.length ? pr.p.g3prev : pr.parts; pr.p.g3prev = pr.parts;
+      pr.parts.forEach((e, j) => this.inst(e.m, e, prev[j], { seed: (i * 5.1 + j * 1.7) % 50, self: j === 0 && pr.obj !== undefined ? pr.obj * 3 : -1, obj: pr.obj === undefined ? -1 : pr.obj, alb: e.alb, rough: e.rough, metal: 0, bump: e.bump || 0, frost: 0, wet: wetK, emi: cellar ? zero : e.emi || zero }));
+    });
+    this.stats = { drawCalls: 0, instances: 0, grass: 0 };
+    for (const m of this.meshes) {                       // one draw call per mesh type
+      const cnt = m.list.length / 32; if (!cnt) continue;
+      gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, m.ib); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.list), gl.DYNAMIC_DRAW);
+      gl.drawElementsInstanced(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0, cnt); this.stats.drawCalls++; this.stats.instances += cnt;
+    }
+    if (field === 0) {                                   // grass, thinner when the resolution had to be lowered
+      const dens = (this.scale > .9 ? 1 : this.scale > .6 ? .6 : .3) * Math.min(1, 16000 / (W * (H - G3_HZ) / 105)), gx = Math.floor(W / 13 * Math.sqrt(dens)), gy = Math.floor((H - G3_HZ) / 8 * Math.sqrt(dens));
+      u = common(this.pGrass, this.w, this.h); gl.uniform2f(u.uGrid, gx, gy); gl.bindVertexArray(this.empty);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 9, gx * gy); this.stats.drawCalls++; this.stats.grass = gx * gy;
+    }
     gl.disable(gl.DEPTH_TEST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fMS);
     [this.fHdr, this.fVel].forEach((t, i) => { gl.readBuffer(gl.COLOR_ATTACHMENT0 + i); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, t); gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST); });
@@ -599,6 +710,13 @@ const G3 = {
     else if (this.avg > 40) { save.gfx.r3d = 0; persist(); toast('🖥️ ' + TT('3D-Grafik aus: zu langsam auf diesem Gerät', '3D graphics off: too slow on this device')); }
   },
 
+  stampRect(p, x, y, w, h) { // same for fries and croquettes
+    const base = ctx.getTransform(), kx = this.bmp.width / W, ky = this.bmp.height / H;
+    ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(w, h) / 2); ctx.clip();
+    const x1 = clamp(x, 0, W), y1 = clamp(y, 0, H), x2 = clamp(x + w, 0, W), y2 = clamp(y + h, 0, H);
+    if (x2 > x1 && y2 > y1) ctx.drawImage(this.bmp, x1 * kx, y1 * ky, (x2 - x1) * kx, (y2 - y1) * ky, x1, y1, x2 - x1, y2 - y1);
+    ctx.restore(); ctx.setTransform(base);
+  },
   // Redraw the 3D pixels of one potato over whatever 2D was drawn before it (correct front-to-back order).
   stamp(p) {
     const s = p.size * 1.03, base = ctx.getTransform(), hopY = p.kind === 'balloon' || p.frozen > 0 ? 0 : -Math.abs(Math.sin(p.hop)) * 8, t = this.turnOf(p), wx = Math.hypot(.75 * t, .6 * Math.sqrt(1 - t * t));
