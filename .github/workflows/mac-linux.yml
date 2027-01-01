@@ -46,12 +46,7 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci
       - run: npx electron-builder --linux --x64 --publish never
-      - name: Play the tar.gz version
-        run: |
-          mkdir try && tar xzf dist/*.tar.gz -C try
-          xvfb-run -a -s "-screen 0 1280x800x24" node tools/smoke.mjs "$(ls try/*/kartoffel-spank-ass)"
-      - name: Play the AppImage version
-        if: always()
+      - name: Play
         run: |
           chmod +x dist/*.AppImage
           APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a -s "-screen 0 1280x800x24" node tools/smoke.mjs "$(ls dist/*.AppImage)"
@@ -61,5 +56,4 @@ jobs:
           name: linux
           path: |
             dist/*.AppImage
-            dist/*.tar.gz
             smoke.png

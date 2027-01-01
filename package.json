@@ -48,8 +48,7 @@
     },
     "linux": {
       "target": [
-        "AppImage",
-        "tar.gz"
+        "AppImage"
       ],
       "icon": "build/icon.png",
       "category": "Game",
