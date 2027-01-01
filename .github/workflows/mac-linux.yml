@@ -1,0 +1,56 @@
+# Builds the Mac and Linux versions, starts each one and plays a slap. Run it from the Actions tab.
+name: Mac and Linux builds
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, arch: arm64, label: Apple-Silicon }
+          - { os: macos-15-intel, arch: x64, label: Intel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx electron-builder --mac dir --${{ matrix.arch }} --publish never
+      - name: Sign for local use and pack
+        run: |
+          APP="$(ls -d dist/mac*/*.app)"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          V=$(node -p "require('./package.json').version")
+          mkdir out && ditto -c -k --keepParent "$APP" "out/Kartoffel-Spank-Ass-$V-mac-${{ matrix.label }}.zip"
+      - name: Unpack again and play
+        run: |
+          mkdir try && ditto -x -k out/*.zip try
+          node tools/smoke.mjs "$(ls -d try/*.app)/Contents/MacOS/Kartoffel Spank Ass"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: mac-${{ matrix.label }}, path: "out/*\nsmoke.png", if-no-files-found: warn }
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx electron-builder --linux --x64 --publish never
+      - name: Play the tar.gz version
+        run: |
+          mkdir try && tar xzf dist/*.tar.gz -C try
+          xvfb-run -a -s "-screen 0 1280x800x24" node tools/smoke.mjs "$(ls try/*/kartoffel-spank-ass)"
+      - name: Play the AppImage version
+        if: always()
+        run: |
+          chmod +x dist/*.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a -s "-screen 0 1280x800x24" node tools/smoke.mjs "$(ls dist/*.AppImage)"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: linux, path: "dist/*.AppImage\ndist/*.tar.gz\nsmoke.png", if-no-files-found: warn }

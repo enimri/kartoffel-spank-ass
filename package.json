@@ -12,7 +12,8 @@
     "build": "electron-builder --win dir",
     "trailer": "electron . --trailer",
     "build:demo": "electron-builder --win dir -c.extraMetadata.demo=true -c.productName=\"Kartoffel Spank Ass Demo\" -c.directories.output=dist-demo",
-    "i18n": "python tools/i18n/build.py"
+    "i18n": "python tools/i18n/build.py",
+    "smoke": "node tools/smoke.mjs"
   },
   "build": {
     "appId": "com.kartoffel.spankass",
@@ -26,6 +27,7 @@
       "css/**",
       "js/**",
       "icon.svg",
+      "build/icon.png",
       "desktop/main.js",
       "desktop/preload.js",
       "package.json"
@@ -37,7 +39,23 @@
     "asar": true,
     "asarUnpack": [
       "node_modules/steamworks.js/**"
-    ]
+    ],
+    "mac": {
+      "target": "dir",
+      "icon": "build/icon.png",
+      "category": "public.app-category.arcade-games",
+      "identity": null
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "tar.gz"
+      ],
+      "icon": "build/icon.png",
+      "category": "Game",
+      "executableName": "kartoffel-spank-ass",
+      "artifactName": "Kartoffel-Spank-Ass-${version}-linux-x64.${ext}"
+    }
   },
   "devDependencies": {
     "electron": "37.10.3",

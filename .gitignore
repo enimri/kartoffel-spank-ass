@@ -6,3 +6,4 @@ steam/output/
 steam/video/trailer_raw.*
 release/
 __pycache__/
+smoke.png

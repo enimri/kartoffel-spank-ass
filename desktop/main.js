@@ -40,10 +40,15 @@ if (APP_ID && !SHOTS && !TRAILER) {
   } catch (e) { steam = null; log('steam not available:', e); }
 } else {
   // Lets the Steam overlay draw on top of the window even without steamworks.
-  app.commandLine.appendSwitch('in-process-gpu');
-  app.commandLine.appendSwitch('disable-direct-composition');
+  if (process.platform === 'win32') {
+    app.commandLine.appendSwitch('in-process-gpu');
+    app.commandLine.appendSwitch('disable-direct-composition');
+  }
 }
-Menu.setApplicationMenu(null);
+// Macs need a menu bar for Cmd+Q, copy and paste; elsewhere the game has its own buttons.
+Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([
+  { role: 'appMenu' }, { role: 'editMenu' }, { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'togglefullscreen' }, { role: 'close' }] },
+]) : null);
 
 ipcMain.on('app:info', e => {
   let deck = false;
