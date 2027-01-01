@@ -32,7 +32,11 @@ jobs:
           node tools/smoke.mjs "$(ls -d try/*.app)/Contents/MacOS/Kartoffel Spank Ass"
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: mac-${{ matrix.label }}, path: "out/*\nsmoke.png", if-no-files-found: warn }
+        with:
+          name: mac-${{ matrix.label }}
+          path: |
+            out/*
+            smoke.png
   linux:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -53,4 +57,9 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a -s "-screen 0 1280x800x24" node tools/smoke.mjs "$(ls dist/*.AppImage)"
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: linux, path: "dist/*.AppImage\ndist/*.tar.gz\nsmoke.png", if-no-files-found: warn }
+        with:
+          name: linux
+          path: |
+            dist/*.AppImage
+            dist/*.tar.gz
+            smoke.png
